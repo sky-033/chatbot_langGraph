@@ -30,6 +30,22 @@ def chat_node(state: ChatState):
     return {"messages": [response]}
 
 
+def generate_chat_title(first_message: str) -> str:
+    """Generate a concise 3-5 word topic title from the first user message."""
+    prompt = (
+        "Summarize the following message into a short 3 to 5 word chat title. "
+        "Return only the title text without quotes or trailing punctuation:\n\n"
+        f"{first_message}"
+    )
+    try:
+        title = llm.invoke(prompt).text.strip().strip('"\'.')
+        if title:
+            return title[:50]
+    except Exception:
+        pass
+    return first_message[:35] + ("..." if len(first_message) > 35 else "")
+
+
 checkpointer = MemorySaver()
 
 graph = StateGraph(ChatState)
