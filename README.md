@@ -1,11 +1,11 @@
 # Chatbot using LangGraph, Streamlit & Gemini
 
-A stateful conversational chatbot built with [LangGraph](https://github.com/langchain-ai/langgraph), [Streamlit](https://streamlit.io/), and Google Gemini (`ChatGoogleGenerativeAI` with `gemini-3.5-flash-lite`), featuring persistent conversation memory via `MemorySaver`.
+A stateful conversational chatbot built with [LangGraph](https://github.com/langchain-ai/langgraph), [Streamlit](https://streamlit.io/), and Google Gemini (`ChatGoogleGenerativeAI` with `gemini-3.5-flash-lite`), featuring persistent conversation memory via `MemorySaver` and real-time token-by-token response streaming.
 
 ## Project Structure
 
 - `langgraph_backend.py` — LangGraph backend defining `ChatState`, `chat_node`, `StateGraph`, and `MemorySaver` checkpointer.
-- `streamlit_frontend.py` — Streamlit chat UI using `st.session_state`, `st.chat_message`, and `st.chat_input`.
+- `streamlit_frontend.py` — Streamlit chat UI using `st.session_state`, `st.chat_message`, `st.chat_input`, and `st.write_stream` with LangGraph `stream_mode="messages"`.
 - `.env.example` — Environment variable template (`GEMINI_API_KEY`).
 - `.gitignore` — Excludes `.env` and local Python artifacts from version control.
 

@@ -24,14 +24,16 @@ if user_input:
     with st.chat_message("user"):
         st.markdown(user_input)
 
-    # Invoke LangGraph chatbot and extract response text
-    response = chatbot.invoke(
-        {"messages": [HumanMessage(content=user_input)]},
-        config=CONFIG,
-    )
-    ai_message = response["messages"][-1].text
-
-    # Show and store assistant response
-    st.session_state["message_history"].append({"role": "assistant", "content": ai_message})
+    # Stream LangGraph chatbot response token-by-token
     with st.chat_message("assistant"):
-        st.markdown(ai_message)
+        ai_message = st.write_stream(
+            message_chunk.text
+            for message_chunk, metadata in chatbot.stream(
+                {"messages": [HumanMessage(content=user_input)]},
+                config=CONFIG,
+                stream_mode="messages",
+            )
+            if getattr(message_chunk, "text", None)
+        )
+
+    st.session_state["message_history"].append({"role": "assistant", "content": ai_message})
