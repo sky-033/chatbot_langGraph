@@ -1,10 +1,10 @@
 # Chatbot using LangGraph, Streamlit & Gemini
 
-A stateful conversational chatbot built with [LangGraph](https://github.com/langchain-ai/langgraph), [Streamlit](https://streamlit.io/), and Google Gemini (`ChatGoogleGenerativeAI` with `gemini-3.5-flash-lite`), featuring persistent conversation memory via `MemorySaver`, real-time token-by-token response streaming, and a ChatGPT-style multi-thread Resume Chat sidebar.
+A stateful conversational chatbot built with [LangGraph](https://github.com/langchain-ai/langgraph), [Streamlit](https://streamlit.io/), and Google Gemini (`ChatGoogleGenerativeAI` with `gemini-3.5-flash-lite`), featuring persistent SQLite conversation memory via `SqliteSaver`, real-time token-by-token response streaming, and a ChatGPT-style multi-thread Resume Chat sidebar with topic titles.
 
 ## Project Structure
 
-- `langgraph_backend.py` — LangGraph backend defining `ChatState`, `chat_node`, `StateGraph`, and `MemorySaver` checkpointer.
+- `langgraph_backend.py` — LangGraph backend defining `ChatState`, `chat_node`, `StateGraph`, `SqliteSaver` checkpointer (`chatbot.db`), and thread/title persistence helpers.
 - `streamlit_frontend.py` — Streamlit chat UI using `st.session_state`, `st.chat_message`, `st.chat_input`, `st.write_stream` (`stream_mode="messages"`), and sidebar thread management (`New Chat` + conversation switching).
 - `.env.example` — Environment variable template (`GEMINI_API_KEY`).
 - `.gitignore` — Excludes `.env` and local Python artifacts from version control.
@@ -27,7 +27,7 @@ A stateful conversational chatbot built with [LangGraph](https://github.com/lang
 
 3. Install dependencies (if not already installed):
    ```bash
-   pip install langgraph langchain-google-genai langchain-core python-dotenv streamlit
+   pip install langgraph langgraph-checkpoint-sqlite langchain-google-genai langchain-core python-dotenv streamlit
    ```
 
 4. Run the Streamlit app:

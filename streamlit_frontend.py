@@ -3,7 +3,13 @@ import uuid
 import streamlit as st
 from langchain_core.messages import HumanMessage
 
-from langgraph_backend import chatbot, generate_chat_title
+from langgraph_backend import (
+    chatbot,
+    generate_chat_title,
+    load_all_thread_titles,
+    retrieve_all_threads,
+    save_thread_title,
+)
 
 
 # **************************************** Utility Functions ****************************************
@@ -41,10 +47,10 @@ if "thread_id" not in st.session_state:
     st.session_state["thread_id"] = generate_thread_id()
 
 if "chat_threads" not in st.session_state:
-    st.session_state["chat_threads"] = []
+    st.session_state["chat_threads"] = retrieve_all_threads()
 
 if "thread_titles" not in st.session_state:
-    st.session_state["thread_titles"] = {}
+    st.session_state["thread_titles"] = load_all_thread_titles()
 
 add_thread(st.session_state["thread_id"])
 
@@ -104,5 +110,7 @@ if user_input:
 
     current_thread = st.session_state["thread_id"]
     if st.session_state["thread_titles"].get(current_thread) == "New Chat":
-        st.session_state["thread_titles"][current_thread] = generate_chat_title(user_input)
+        title = generate_chat_title(user_input)
+        st.session_state["thread_titles"][current_thread] = title
+        save_thread_title(current_thread, title)
         st.rerun()
