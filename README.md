@@ -1,12 +1,13 @@
-# Chatbot using LangGraph & Gemini
+# Chatbot using LangGraph, Streamlit & Gemini
 
-A stateful conversational chatbot built in a Jupyter Notebook using [LangGraph](https://github.com/langchain-ai/langgraph) and Google Gemini (`ChatGoogleGenerativeAI` with `gemini-3.5-flash-lite`), featuring persistent conversation memory via `MemorySaver`.
+A stateful conversational chatbot built with [LangGraph](https://github.com/langchain-ai/langgraph), [Streamlit](https://streamlit.io/), and Google Gemini (`ChatGoogleGenerativeAI` with `gemini-3.5-flash-lite`), featuring persistent conversation memory via `MemorySaver`.
 
 ## Project Structure
 
-- `chatbot_langgraph.ipynb` — Complete Jupyter Notebook implementing `ChatState`, `chat_node`, `StateGraph`, `MemorySaver` checkpointer, single/multi-turn tests, state inspection, and an interactive chat loop.
+- `langgraph_backend.py` — LangGraph backend defining `ChatState`, `chat_node`, `StateGraph`, and `MemorySaver` checkpointer.
+- `streamlit_frontend.py` — Streamlit chat UI using `st.session_state`, `st.chat_message`, and `st.chat_input`.
 - `.env.example` — Environment variable template (`GEMINI_API_KEY`).
-- `.gitignore` — Excludes `.env` and local Jupyter/Python artifacts from version control.
+- `.gitignore` — Excludes `.env` and local Python artifacts from version control.
 
 ## Setup
 
@@ -24,4 +25,12 @@ A stateful conversational chatbot built in a Jupyter Notebook using [LangGraph](
    GEMINI_API_KEY=your_gemini_api_key_here
    ```
 
-3. Open `chatbot_langgraph.ipynb` in Jupyter / VS Code and run the cells from top to bottom. Missing packages (`langgraph`, `langchain-google-genai`, `python-dotenv`) are installed automatically into the active kernel if needed.
+3. Install dependencies (if not already installed):
+   ```bash
+   pip install langgraph langchain-google-genai langchain-core python-dotenv streamlit
+   ```
+
+4. Run the Streamlit app:
+   ```bash
+   streamlit run streamlit_frontend.py
+   ```
