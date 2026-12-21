@@ -27,7 +27,7 @@ A stateful conversational chatbot built with [LangGraph](https://github.com/lang
 
 3. Install dependencies (if not already installed):
    ```bash
-   pip install langgraph langgraph-checkpoint-sqlite langchain-google-genai langchain-core python-dotenv streamlit
+   pip install langgraph langgraph-checkpoint-sqlite langchain-google-genai langchain-core langchain-community ddgs requests python-dotenv streamlit
    ```
 
 4. Run the Streamlit app:

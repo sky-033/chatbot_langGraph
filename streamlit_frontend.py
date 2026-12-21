@@ -1,7 +1,7 @@
 import uuid
 
 import streamlit as st
-from langchain_core.messages import HumanMessage
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
 from langgraph_backend import (
     chatbot,
@@ -20,7 +20,7 @@ def generate_thread_id() -> str:
 
 def add_thread(thread_id: str) -> None:
     if thread_id not in st.session_state["chat_threads"]:
-        st.session_state["chat_threads"].append(thread_id)
+        st.session_state["chat_threads"].insert(0, thread_id)
     st.session_state["thread_titles"].setdefault(thread_id, "New Chat")
 
 
@@ -64,7 +64,7 @@ if st.sidebar.button("New Chat"):
 
 st.sidebar.header("My Conversations")
 
-for thread_id in st.session_state["chat_threads"][::-1]:
+for thread_id in st.session_state["chat_threads"]:
     title = st.session_state["thread_titles"].get(thread_id, "New Chat")
     if st.sidebar.button(title, key=f"thread_{thread_id}"):
         st.session_state["thread_id"] = thread_id
@@ -72,8 +72,10 @@ for thread_id in st.session_state["chat_threads"][::-1]:
 
         temp_messages = []
         for msg in messages:
-            role = "user" if isinstance(msg, HumanMessage) else "assistant"
-            temp_messages.append({"role": role, "content": msg.text})
+            if isinstance(msg, HumanMessage):
+                temp_messages.append({"role": "user", "content": msg.text})
+            elif isinstance(msg, AIMessage) and msg.text:
+                temp_messages.append({"role": "assistant", "content": msg.text})
 
         st.session_state["message_history"] = temp_messages
 
@@ -96,19 +98,43 @@ if user_input:
     CONFIG = {"configurable": {"thread_id": st.session_state["thread_id"]}}
 
     with st.chat_message("assistant"):
-        ai_message = st.write_stream(
-            message_chunk.text
+        status_holder = {"box": None}
+
+        def ai_only_stream():
             for message_chunk, metadata in chatbot.stream(
                 {"messages": [HumanMessage(content=user_input)]},
                 config=CONFIG,
                 stream_mode="messages",
+            ):
+                if isinstance(message_chunk, ToolMessage):
+                    tool_name = getattr(message_chunk, "name", "tool")
+                    if status_holder["box"] is None:
+                        status_holder["box"] = st.status(
+                            f"🔧 Using `{tool_name}` ...", expanded=True
+                        )
+                    else:
+                        status_holder["box"].update(
+                            label=f"🔧 Using `{tool_name}` ...",
+                            state="running",
+                            expanded=True,
+                        )
+                elif isinstance(message_chunk, AIMessage) and getattr(message_chunk, "text", None):
+                    yield message_chunk.text
+
+        ai_message = st.write_stream(ai_only_stream())
+
+        if status_holder["box"] is not None:
+            status_holder["box"].update(
+                label="✅ Tool finished", state="complete", expanded=False
             )
-            if getattr(message_chunk, "text", None)
-        )
 
     st.session_state["message_history"].append({"role": "assistant", "content": ai_message})
 
     current_thread = st.session_state["thread_id"]
+    if st.session_state["chat_threads"] and st.session_state["chat_threads"][0] != current_thread:
+        st.session_state["chat_threads"].remove(current_thread)
+        st.session_state["chat_threads"].insert(0, current_thread)
+
     if st.session_state["thread_titles"].get(current_thread) == "New Chat":
         title = generate_chat_title(user_input)
         st.session_state["thread_titles"][current_thread] = title
