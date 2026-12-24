@@ -1,20 +1,25 @@
 import asyncio
 import os
 import sys
+import tempfile
 import threading
 from concurrent.futures import Future
 from datetime import date
 from pathlib import Path
-from typing import Annotated, TypedDict
+from typing import Annotated, Any, Optional, TypedDict
 
 import aiosqlite
 import requests
 from dotenv import load_dotenv
+from langchain_community.document_loaders import PyMuPDFLoader
 from langchain_community.tools import DuckDuckGoSearchRun
+from langchain_community.vectorstores import FAISS
 from langchain_core.messages import AIMessage, BaseMessage, SystemMessage
+from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
-from langchain_google_genai import ChatGoogleGenerativeAI
+from langchain_google_genai import ChatGoogleGenerativeAI, GoogleGenerativeAIEmbeddings
 from langchain_mcp_adapters.client import MultiServerMCPClient
+from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from langgraph.graph import START, StateGraph
 from langgraph.graph.message import add_messages
@@ -30,6 +35,78 @@ llm = ChatGoogleGenerativeAI(
     model="gemini-3.5-flash-lite",
     google_api_key=GEMINI_API_KEY,
 )
+
+embeddings = GoogleGenerativeAIEmbeddings(
+    model="gemini-embedding-001",
+    google_api_key=GEMINI_API_KEY,
+)
+
+# **************************************** PDF Retriever Store (per thread) ************************
+
+_THREAD_RETRIEVERS: dict[str, Any] = {}
+_THREAD_METADATA: dict[str, dict[str, Any]] = {}
+
+
+def _get_retriever(thread_id: Optional[str]):
+    """Fetch the retriever for a thread if available."""
+    if thread_id and str(thread_id) in _THREAD_RETRIEVERS:
+        return _THREAD_RETRIEVERS[str(thread_id)]
+    return None
+
+
+def ingest_pdf(file_bytes: bytes, thread_id: str, filename: Optional[str] = None) -> dict[str, Any]:
+    """
+    Build a FAISS retriever for the uploaded PDF and store it for the given thread.
+    Returns a summary dict that can be surfaced in the UI.
+    """
+    if not file_bytes:
+        raise ValueError("No bytes received for ingestion.")
+
+    with tempfile.NamedTemporaryFile(delete=False, suffix=".pdf") as temp_file:
+        temp_file.write(file_bytes)
+        temp_path = temp_file.name
+
+    try:
+        loader = PyMuPDFLoader(temp_path)
+        docs = loader.load()
+
+        splitter = RecursiveCharacterTextSplitter(
+            chunk_size=1000,
+            chunk_overlap=200,
+            separators=["\n\n", "\n", " ", ""],
+        )
+        chunks = splitter.split_documents(docs)
+        if not chunks:
+            raise ValueError("No extractable text found in the uploaded PDF.")
+
+        vector_store = FAISS.from_documents(chunks, embeddings)
+        retriever = vector_store.as_retriever(
+            search_type="similarity",
+            search_kwargs={"k": 4},
+        )
+
+        key = str(thread_id)
+        _THREAD_RETRIEVERS[key] = retriever
+        _THREAD_METADATA[key] = {
+            "filename": filename or os.path.basename(temp_path),
+            "documents": len(docs),
+            "chunks": len(chunks),
+        }
+
+        return _THREAD_METADATA[key]
+    finally:
+        try:
+            os.remove(temp_path)
+        except OSError:
+            pass
+
+
+def thread_has_document(thread_id: str) -> bool:
+    return str(thread_id) in _THREAD_RETRIEVERS
+
+
+def thread_document_metadata(thread_id: str) -> dict[str, Any]:
+    return _THREAD_METADATA.get(str(thread_id), {})
 
 # **************************************** Dedicated Async Loop ************************************
 
@@ -133,8 +210,33 @@ async def _load_mcp_tools() -> list:
     return loaded_tools
 
 
+@tool
+def rag_tool(query: str, thread_id: Optional[str] = None) -> dict:
+    """
+    Retrieve relevant information from the uploaded PDF for this chat thread.
+    Always include the thread_id when calling this tool.
+    """
+    retriever = _get_retriever(thread_id)
+    if retriever is None:
+        return {
+            "error": "No document indexed for this chat. Upload a PDF first.",
+            "query": query,
+        }
+
+    result = retriever.invoke(query)
+    context = [doc.page_content for doc in result]
+    metadata = [doc.metadata for doc in result]
+
+    return {
+        "query": query,
+        "context": context,
+        "metadata": metadata,
+        "source_file": _THREAD_METADATA.get(str(thread_id), {}).get("filename"),
+    }
+
+
 mcp_tools = run_async(_load_mcp_tools())
-tools = [search_tool, get_stock_price, *mcp_tools]
+tools = [search_tool, get_stock_price, rag_tool, *mcp_tools]
 llm_with_tools = llm.bind_tools(tools)
 
 
@@ -145,12 +247,31 @@ class ChatState(TypedDict):
     messages: Annotated[list[BaseMessage], add_messages]
 
 
-async def chat_node(state: ChatState):
+async def chat_node(state: ChatState, config: RunnableConfig = None):
     """Async LLM node that may answer directly or request a tool call."""
     today = date.today().isoformat()
+    thread_id = None
+    if config and isinstance(config, dict):
+        thread_id = config.get("configurable", {}).get("thread_id")
+
+    doc_meta = _THREAD_METADATA.get(str(thread_id)) if thread_id else None
+    if doc_meta:
+        rag_instruction = (
+            f"A PDF document '{doc_meta['filename']}' ({doc_meta['chunks']} chunks across "
+            f"{doc_meta['documents']} pages) is indexed for this chat (thread_id='{thread_id}'). "
+            "For questions about the uploaded document, call the `rag_tool` and ALWAYS pass "
+            f"`thread_id='{thread_id}'`."
+        )
+    else:
+        rag_instruction = (
+            f"Current thread_id is '{thread_id}'. If the user asks about an uploaded PDF "
+            "and none is indexed yet, tell them to upload a PDF using the sidebar."
+        )
+
     system_msg = SystemMessage(
         content=(
             f"Today's date is {today}. "
+            f"{rag_instruction} "
             "When calling expense tools (add_expense, list_expenses, summarize), "
             "always use YYYY-MM-DD dates. If the user asks to add an expense without "
             f"specifying a date, use date='{today}'. If the user asks to list or "

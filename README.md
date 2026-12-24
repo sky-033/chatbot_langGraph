@@ -7,6 +7,7 @@ A stateful, asynchronous conversational chatbot built with [LangGraph](https://g
 ### Local Tools
 - **`search_tool`** (`DuckDuckGoSearchRun`) — Performs live DuckDuckGo web searches.
 - **`get_stock_price`** — Fetches live stock prices for a ticker symbol (uses Alpha Vantage when `ALPHAVANTAGE_API_KEY` is set, with a Yahoo Finance fallback).
+- **`rag_tool`** (`FAISS` + `GoogleGenerativeAIEmbeddings` + `PyMuPDFLoader`) — Retrieves relevant chunks from the PDF uploaded for the active chat thread (`thread_id`), enabling document-grounded Q&A per conversation.
 
 ### MCP Servers (`MultiServerMCPClient`)
 - **`arith`** (`stdio`) — Local FastMCP arithmetic server (`../arith_mcp_server/main.py`) providing `add`, `subtract`, `multiply`, `divide`, `power`, and `modulus`.
@@ -16,8 +17,8 @@ A stateful, asynchronous conversational chatbot built with [LangGraph](https://g
 
 ## Project Structure
 
-- `langgraph_backend.py` — Async LangGraph backend defining `ChatState`, `chat_node` (with `llm.bind_tools`), `MultiServerMCPClient`, `ToolNode`, `tools_condition`, `StateGraph`, `AsyncSqliteSaver` checkpointer (`chatbot.db`), and async thread/title persistence helpers.
-- `streamlit_frontend.py` — Streamlit chat UI using `st.session_state`, `st.chat_message`, `st.chat_input`, `st.write_stream` (`chatbot.astream(..., stream_mode="messages")`), live `st.status` tool-execution indicators, and newest-first sidebar thread management (`New Chat` + conversation switching).
+- `langgraph_backend.py` — Async LangGraph backend defining `ChatState`, `chat_node` (with `llm.bind_tools` and thread-aware system instructions), per-thread PDF ingestion (`ingest_pdf` with `PyMuPDFLoader`, `RecursiveCharacterTextSplitter`, `GoogleGenerativeAIEmbeddings`, and `FAISS`), `rag_tool`, `MultiServerMCPClient`, `ToolNode`, `tools_condition`, `StateGraph`, `AsyncSqliteSaver` checkpointer (`chatbot.db`), and async thread/title persistence helpers.
+- `streamlit_frontend.py` — Streamlit chat UI using `st.session_state`, `st.chat_message`, `st.chat_input`, `st.write_stream` (`chatbot.astream(..., stream_mode="messages")`), sidebar PDF upload & indexing status per thread, live `st.status` tool-execution indicators, and newest-first sidebar thread management (`New Chat` + conversation switching).
 - `requirements.txt` — Python package dependencies for the chatbot, async SQLite checkpointer, and MCP client/server.
 - `.env.example` — Environment variable template (`GEMINI_API_KEY`, `ALPHAVANTAGE_API_KEY`).
 - `.gitignore` — Excludes `.env`, SQLite database files, and local Python artifacts from version control.

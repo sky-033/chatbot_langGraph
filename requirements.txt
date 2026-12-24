@@ -10,3 +10,6 @@ ddgs
 requests
 python-dotenv
 streamlit
+faiss-cpu
+PyMuPDF
+langchain-text-splitters

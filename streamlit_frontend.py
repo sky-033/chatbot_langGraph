@@ -7,11 +7,13 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langgraph_backend import (
     chatbot,
     generate_chat_title,
+    ingest_pdf,
     load_all_thread_titles,
     retrieve_all_threads,
     run_async,
     save_thread_title,
     submit_async_task,
+    thread_document_metadata,
 )
 
 
@@ -58,7 +60,13 @@ if "chat_threads" not in st.session_state:
 if "thread_titles" not in st.session_state:
     st.session_state["thread_titles"] = run_async(load_all_thread_titles())
 
+if "ingested_docs" not in st.session_state:
+    st.session_state["ingested_docs"] = {}
+
 add_thread(st.session_state["thread_id"])
+
+thread_key = str(st.session_state["thread_id"])
+thread_docs = st.session_state["ingested_docs"].setdefault(thread_key, {})
 
 
 # **************************************** Sidebar UI **********************************************
@@ -67,7 +75,51 @@ st.sidebar.title("LangGraph Chatbot")
 
 if st.sidebar.button("New Chat"):
     reset_chat()
+    st.rerun()
 
+st.sidebar.divider()
+st.sidebar.subheader("Document (RAG)")
+
+doc_meta = thread_document_metadata(thread_key)
+if doc_meta:
+    st.sidebar.success(
+        f"Using `{doc_meta['filename']}` "
+        f"({doc_meta['chunks']} chunks · {doc_meta['documents']} pages)"
+    )
+else:
+    st.sidebar.info("No PDF indexed for this chat yet.")
+
+uploaded_pdf = st.sidebar.file_uploader(
+    "Upload a PDF for this chat",
+    type=["pdf"],
+    key=f"pdf_uploader_{thread_key}",
+)
+if uploaded_pdf is not None:
+    if uploaded_pdf.name in thread_docs:
+        st.sidebar.info(f"`{uploaded_pdf.name}` already indexed for this chat.")
+    else:
+        with st.sidebar.status("Indexing PDF...", expanded=True) as status_box:
+            try:
+                summary = ingest_pdf(
+                    uploaded_pdf.getvalue(),
+                    thread_id=thread_key,
+                    filename=uploaded_pdf.name,
+                )
+                thread_docs[uploaded_pdf.name] = summary
+                status_box.update(
+                    label=f"✅ Indexed `{summary['filename']}`",
+                    state="complete",
+                    expanded=False,
+                )
+                st.rerun()
+            except Exception as exc:
+                status_box.update(
+                    label=f"❌ Failed to index PDF: {exc}",
+                    state="error",
+                    expanded=True,
+                )
+
+st.sidebar.divider()
 st.sidebar.header("My Conversations")
 
 for thread_id in st.session_state["chat_threads"]:
@@ -84,6 +136,7 @@ for thread_id in st.session_state["chat_threads"]:
                 temp_messages.append({"role": "assistant", "content": msg.text})
 
         st.session_state["message_history"] = temp_messages
+        st.rerun()
 
 
 # **************************************** Main UI *************************************************
