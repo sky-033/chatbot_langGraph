@@ -1,3 +1,4 @@
+import queue
 import uuid
 
 import streamlit as st
@@ -8,11 +9,14 @@ from langgraph_backend import (
     generate_chat_title,
     load_all_thread_titles,
     retrieve_all_threads,
+    run_async,
     save_thread_title,
+    submit_async_task,
 )
 
 
 # **************************************** Utility Functions ****************************************
+
 
 def generate_thread_id() -> str:
     return str(uuid.uuid4())
@@ -32,7 +36,9 @@ def reset_chat() -> None:
 
 
 def load_conversation(thread_id: str):
-    state = chatbot.get_state(config={"configurable": {"thread_id": thread_id}})
+    state = run_async(
+        chatbot.aget_state(config={"configurable": {"thread_id": thread_id}})
+    )
     return state.values.get("messages", [])
 
 
@@ -47,10 +53,10 @@ if "thread_id" not in st.session_state:
     st.session_state["thread_id"] = generate_thread_id()
 
 if "chat_threads" not in st.session_state:
-    st.session_state["chat_threads"] = retrieve_all_threads()
+    st.session_state["chat_threads"] = run_async(retrieve_all_threads())
 
 if "thread_titles" not in st.session_state:
-    st.session_state["thread_titles"] = load_all_thread_titles()
+    st.session_state["thread_titles"] = run_async(load_all_thread_titles())
 
 add_thread(st.session_state["thread_id"])
 
@@ -99,13 +105,32 @@ if user_input:
 
     with st.chat_message("assistant"):
         status_holder = {"box": None}
+        event_queue: queue.Queue = queue.Queue()
+
+        async def _stream_to_queue():
+            try:
+                async for message_chunk, _metadata in chatbot.astream(
+                    {"messages": [HumanMessage(content=user_input)]},
+                    config=CONFIG,
+                    stream_mode="messages",
+                ):
+                    event_queue.put(("chunk", message_chunk))
+            except Exception as exc:
+                event_queue.put(("error", exc))
+            finally:
+                event_queue.put(("done", None))
+
+        submit_async_task(_stream_to_queue())
 
         def ai_only_stream():
-            for message_chunk, metadata in chatbot.stream(
-                {"messages": [HumanMessage(content=user_input)]},
-                config=CONFIG,
-                stream_mode="messages",
-            ):
+            while True:
+                kind, payload = event_queue.get()
+                if kind == "done":
+                    break
+                if kind == "error":
+                    raise payload
+
+                message_chunk = payload
                 if isinstance(message_chunk, ToolMessage):
                     tool_name = getattr(message_chunk, "name", "tool")
                     if status_holder["box"] is None:
@@ -118,7 +143,9 @@ if user_input:
                             state="running",
                             expanded=True,
                         )
-                elif isinstance(message_chunk, AIMessage) and getattr(message_chunk, "text", None):
+                elif isinstance(message_chunk, AIMessage) and getattr(
+                    message_chunk, "text", None
+                ):
                     yield message_chunk.text
 
         ai_message = st.write_stream(ai_only_stream())
@@ -136,7 +163,7 @@ if user_input:
         st.session_state["chat_threads"].insert(0, current_thread)
 
     if st.session_state["thread_titles"].get(current_thread) == "New Chat":
-        title = generate_chat_title(user_input)
+        title = run_async(generate_chat_title(user_input))
         st.session_state["thread_titles"][current_thread] = title
-        save_thread_title(current_thread, title)
+        run_async(save_thread_title(current_thread, title))
         st.rerun()

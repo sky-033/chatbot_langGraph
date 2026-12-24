@@ -1,0 +1,12 @@
+langgraph
+langgraph-checkpoint-sqlite
+aiosqlite
+langchain-google-genai
+langchain-core
+langchain-community
+langchain-mcp-adapters
+fastmcp
+ddgs
+requests
+python-dotenv
+streamlit
