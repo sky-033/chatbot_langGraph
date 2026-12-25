@@ -1,6 +1,7 @@
 langgraph
-langgraph-checkpoint-sqlite
-aiosqlite
+langgraph-checkpoint-postgres
+psycopg[binary]
+psycopg-pool
 langchain-google-genai
 langchain-core
 langchain-community

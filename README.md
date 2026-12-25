@@ -2,6 +2,18 @@
 
 A stateful, asynchronous conversational chatbot built with [LangGraph](https://github.com/langchain-ai/langgraph), [Streamlit](https://streamlit.io/), and Google Gemini (`ChatGoogleGenerativeAI` with `gemini-3.5-flash-lite`), featuring persistent async SQLite conversation memory (`AsyncSqliteSaver`), local tools + **MCP (Model Context Protocol)** client integration (`MultiServerMCPClient`), real-time token-by-token response streaming, and a ChatGPT-style multi-thread Resume Chat sidebar with topic titles.
 
+## Memory Architecture
+
+- **Short-Term Memory (Thread-Scoped)**
+  - Persists per-thread state with `AsyncPostgresSaver` in PostgreSQL (`POSTGRES_URI`).
+  - Trims prompt context safely with `trim_messages` + `count_tokens_approximately`.
+  - Automatically summarizes older messages via `summarize_node` when a thread exceeds 10 messages, removing summarized messages with `RemoveMessage` while keeping recent turns intact (never splitting tool-call/tool-result pairs).
+- **Long-Term Memory (Cross-Thread)**
+  - Uses LangGraph's `AsyncPostgresStore` (`BaseStore`) backed by PostgreSQL.
+  - `remember_node` extracts durable, deduplicated user facts (`MemoryItem` / `MemoryDecision` structured output) from each user message.
+  - `chat_node` recalls saved facts across all threads and injects them into the system prompt.
+  - Manage saved memories (view, delete individual, or clear all) from the **Long-Term Memory** expander in the Streamlit sidebar.
+
 ## Tools & MCP Servers
 
 ### Local Tools
@@ -40,12 +52,17 @@ A stateful, asynchronous conversational chatbot built with [LangGraph](https://g
    ALPHAVANTAGE_API_KEY=your_alphavantage_api_key_here
    ```
 
-3. Install dependencies:
+3. Start PostgreSQL with Docker Compose (for short-term & long-term memory):
+   ```bash
+   docker compose up -d
+   ```
+
+4. Install dependencies:
    ```bash
    pip install -r requirements.txt
    ```
 
-4. Run the Streamlit app:
+5. Run the Streamlit app:
    ```bash
    streamlit run streamlit_frontend.py
    ```
