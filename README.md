@@ -1,6 +1,6 @@
 # Chatbot using LangGraph, Streamlit & Gemini
 
-A stateful, asynchronous conversational chatbot built with [LangGraph](https://github.com/langchain-ai/langgraph), [Streamlit](https://streamlit.io/), and Google Gemini (`ChatGoogleGenerativeAI` with `gemini-3.5-flash-lite`), featuring persistent async SQLite conversation memory (`AsyncSqliteSaver`), local tools + **MCP (Model Context Protocol)** client integration (`MultiServerMCPClient`), real-time token-by-token response streaming, and a ChatGPT-style multi-thread Resume Chat sidebar with topic titles.
+A stateful, asynchronous conversational chatbot built with [LangGraph](https://github.com/langchain-ai/langgraph), [Streamlit](https://streamlit.io/), and Google Gemini (`ChatGoogleGenerativeAI` with `gemini-3.5-flash-lite`), featuring **async PostgreSQL** short-term & long-term memory (`AsyncPostgresSaver` + `AsyncPostgresStore`), per-thread **Agentic RAG** over uploaded PDFs (`FAISS` + `GoogleGenerativeAIEmbeddings`), local tools + **MCP (Model Context Protocol)** client integration (`MultiServerMCPClient`), real-time token-by-token response streaming, and a ChatGPT-style multi-thread Resume Chat sidebar with topic titles.
 
 ## Memory Architecture
 
@@ -29,11 +29,12 @@ A stateful, asynchronous conversational chatbot built with [LangGraph](https://g
 
 ## Project Structure
 
-- `langgraph_backend.py` — Async LangGraph backend defining `ChatState`, `chat_node` (with `llm.bind_tools` and thread-aware system instructions), per-thread PDF ingestion (`ingest_pdf` with `PyMuPDFLoader`, `RecursiveCharacterTextSplitter`, `GoogleGenerativeAIEmbeddings`, and `FAISS`), `rag_tool`, `MultiServerMCPClient`, `ToolNode`, `tools_condition`, `StateGraph`, `AsyncSqliteSaver` checkpointer (`chatbot.db`), and async thread/title persistence helpers.
-- `streamlit_frontend.py` — Streamlit chat UI using `st.session_state`, `st.chat_message`, `st.chat_input`, `st.write_stream` (`chatbot.astream(..., stream_mode="messages")`), sidebar PDF upload & indexing status per thread, live `st.status` tool-execution indicators, and newest-first sidebar thread management (`New Chat` + conversation switching).
-- `requirements.txt` — Python package dependencies for the chatbot, async SQLite checkpointer, and MCP client/server.
-- `.env.example` — Environment variable template (`GEMINI_API_KEY`, `ALPHAVANTAGE_API_KEY`).
-- `.gitignore` — Excludes `.env`, SQLite database files, and local Python artifacts from version control.
+- `langgraph_backend.py` — Async LangGraph backend defining `ChatState` (with `messages` and `summary`), `remember_node` (structured-output memory extraction), `chat_node` (long-term memory recall, summary injection, safe `trim_messages`, and thread-aware system instructions), `summarize_node` (rolling summarization with `RemoveMessage`), per-thread PDF ingestion (`ingest_pdf` with `PyMuPDFLoader`, `RecursiveCharacterTextSplitter`, `GoogleGenerativeAIEmbeddings`, and `FAISS`), `rag_tool`, `MultiServerMCPClient`, `ToolNode`, `StateGraph`, `AsyncConnectionPool`, `AsyncPostgresSaver`, `AsyncPostgresStore`, and async thread/title/memory helpers.
+- `streamlit_frontend.py` — Streamlit chat UI using `st.session_state`, `st.chat_message`, `st.chat_input`, `st.write_stream` (`chatbot.astream(..., stream_mode="messages")` filtered to `chat_node`), sidebar PDF upload & indexing status per thread, a **Long-Term Memory** management expander, an **Earlier Conversation Summary** expander, live `st.status` tool-execution indicators, and newest-first sidebar thread management (`New Chat` + conversation switching).
+- `docker-compose.yml` — Docker Compose configuration for the `postgres:16` database (port `5442:5432`, persistent `postgres_data` volume, and `pg_isready` healthcheck).
+- `requirements.txt` — Python package dependencies for the chatbot, async PostgreSQL checkpointer/store (`langgraph-checkpoint-postgres`, `psycopg[binary]`, `psycopg-pool`), FAISS RAG pipeline, and MCP client/server.
+- `.env.example` — Environment variable template (`GEMINI_API_KEY`, `ALPHAVANTAGE_API_KEY`, `POSTGRES_URI`).
+- `.gitignore` — Excludes `.env`, local database files, and local Python artifacts from version control.
 
 ## Setup
 
@@ -43,13 +44,14 @@ A stateful, asynchronous conversational chatbot built with [LangGraph](https://g
    cd chatbot_langGraph
    ```
 
-2. Create a `.env` file from `.env.example` and add your Gemini API key (and optional Alpha Vantage API key for `get_stock_price`):
+2. Create a `.env` file from `.env.example` and add your Gemini API key (and optional Alpha Vantage API key / custom `POSTGRES_URI`):
    ```bash
    cp .env.example .env
    ```
    ```env
    GEMINI_API_KEY=your_gemini_api_key_here
    ALPHAVANTAGE_API_KEY=your_alphavantage_api_key_here
+   POSTGRES_URI=postgresql://postgres:postgres@localhost:5442/postgres
    ```
 
 3. Start PostgreSQL with Docker Compose (for short-term & long-term memory):
